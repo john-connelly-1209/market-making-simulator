@@ -1,0 +1,1 @@
+timestamp,git_commit,config_hash,product,strategy,params,fill_model,fee_scenario,latency_ms,split,dates,total_pnl,pnl_per_fill,hourly_ratio,n_fills,n_hours,spread_pnl,adverse_pnl,inventory_pnl,fees,inv_std,inv_max,markout_1s,markout_5s,markout_10s,markout_30s,markout_60s,spread_capture_per_unit,note

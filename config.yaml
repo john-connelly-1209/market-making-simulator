@@ -1,0 +1,97 @@
+# All project parameters. Units are stated next to each value.
+# Timestamps are UTC nanoseconds internally.
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  reports: reports
+  figures: reports/figures
+  trials: reports/trials.csv
+  logs: logs
+
+products:
+  BTC-USD:
+    tick: 0.01            # USD, price increment
+    order_size: 0.001     # base units (BTC) per quote
+    q_max: 0.01           # base units, inventory cap
+    side_convention: maker  # market_trades 'side' = maker side; verified 2026-10-04 on live data (99.4% of touch prints). Re-checked by 02_build_books.py
+  ETH-USD:
+    tick: 0.01
+    order_size: 0.02      # ETH
+    q_max: 0.2
+    side_convention: maker  # verified 2026-10-04 on live data (99.7% of touch prints)
+
+recorder:
+  url: wss://advanced-trade-ws.coinbase.com
+  channels: [level2, market_trades, heartbeats]
+  products: [BTC-USD, ETH-USD]
+  flush_interval_s: 5          # fsync spool file at least this often
+  reconnect_backoff_s: [1, 2, 5, 10, 30]
+  stale_timeout_s: 30          # reconnect if no message for this long
+  checkpoint_interval_s: 900   # take an independent level2 snapshot this often (book validation)
+  checkpoint_listen_s: 3       # seconds to keep a checkpoint connection open
+
+book:
+  levels_out: 5                # levels stored per side in the processed top-of-book table
+  checkpoint_levels: 10        # levels compared against independent snapshots
+  checkpoint_window_ms: 2000   # search window for matching a checkpoint snapshot
+
+features:
+  imbalance_levels: [1, 5]
+  vol_window_s: 1800           # trailing window for sigma (seconds)
+  markout_horizons_s: [1, 5, 10, 30, 60]
+  predict_horizons_s: [1, 5, 10]
+
+calibration:
+  window_s: 3600               # trailing window of trades for A, k (seconds)
+  step_s: 900                  # re-estimate every (seconds)
+  delta_grid_bp: [0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.5, 10.0]  # distance from mid (bp of mid)
+  min_count: 5                 # minimum trades at a grid point to use it in the fit
+
+simulator:
+  latency_ms: 100              # base; sensitivity also runs latency_grid_ms
+  latency_grid_ms: [25, 100, 500]
+  refresh_ms: 250              # re-quote at least this often
+  requote_on_mid_move: true
+  decomposition_horizon_s: 10  # markout horizon used to split adverse selection vs inventory P&L
+  hourly_eval: true
+
+fills:
+  model: queue                 # queue | conservative
+  pending_trade_expiry_ms: 1000  # how long traded volume is held to explain a book decrease
+
+fees:                          # bp of notional; negative = rebate
+  zero:          {maker_bp: 0.0,  taker_bp: 0.0}
+  institutional: {maker_bp: 0.0,  taker_bp: 5.0}   # Coinbase top tier ($500M+ 30d volume): 0.00% maker / 0.05% taker
+  retail:        {maker_bp: 40.0, taker_bp: 60.0}  # lowest-volume tier, looked up 2026-10-03 (see reports/phase1.md: sources conflict)
+
+risk:
+  hard_stop_usd: null          # flatten with a taker order if open-position loss exceeds this (USD); null = off
+  hard_stop_cooldown_s: 60
+
+strategies:
+  naive:
+    inside_ticks: 0            # 0 = quote at the touch, 1 = one tick inside when spread allows
+  skew:
+    half_spread_usd: 0.01
+    skew_usd_per_unit: 50.0    # USD shift per base unit of inventory
+  avellaneda:
+    gamma: 0.1                 # risk aversion (1/USD); tuned on train days over gamma_grid
+    gamma_grid: [0.01, 0.03, 0.1, 0.3, 1.0]
+    session_s: 3600            # rolling session length (T)
+    mode: rolling              # rolling | stationary
+    stationary_horizon_s: 300  # T - t used in stationary mode
+    use_microprice: false
+  imbalance:
+    imbalance_levels: 1
+    use_microprice: true
+    imbalance_skew_usd: 0.0    # extra quote shift per unit of imbalance (USD); tuned on train days
+  random:
+    max_distance_usd: 1.0
+    seed: 0
+  oracle:
+    horizon_s: 10
+
+validation:
+  train_frac: 0.6
+  rolling: true
